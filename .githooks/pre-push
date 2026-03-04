@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# pre-push hook — runs before every push
+# Blocks: direct pushes to main/master/production, force-pushes, bad branch names
+
+RED='\033[0;31m'
+NC='\033[0m'
+
+PROTECTED_BRANCHES="main|master|production"
+ALLOWED_PREFIXES="^(feature|fix|chore|refactor|hotfix|release)/"
+
+CURRENT_BRANCH=$(git symbolic-ref HEAD 2>/dev/null | sed 's|refs/heads/||')
+
+echo "🚀 Running pre-push checks (branch: $CURRENT_BRANCH)..."
+
+# --- 1. Block pushes directly to protected branches ---
+if echo "$CURRENT_BRANCH" | grep -qE "^(${PROTECTED_BRANCHES})$"; then
+  echo -e "${RED}❌ BLOCKED: Direct push to '$CURRENT_BRANCH' is not allowed${NC}"
+  echo "   Create a feature branch and open a Pull Request instead."
+  echo "   Example: git checkout -b feature/your-feature-name"
+  exit 1
+fi
+
+# --- 2. Enforce branch naming convention ---
+if ! echo "$CURRENT_BRANCH" | grep -qE "$ALLOWED_PREFIXES"; then
+  echo -e "${RED}❌ BLOCKED: Branch '$CURRENT_BRANCH' doesn't follow naming convention${NC}"
+  echo "   Required prefix: feature/, fix/, chore/, refactor/, hotfix/, release/"
+  echo "   Example: feature/add-login-page"
+  exit 1
+fi
+
+# --- 3. Block force-pushes (detect via reflog args) ---
+while read local_ref local_sha remote_ref remote_sha; do
+  if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
+    # This is a delete, not a force push — allow it
+    continue
+  fi
+  if [ "$remote_sha" != "0000000000000000000000000000000000000000" ]; then
+    # Check if the push would be a force push
+    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+      echo -e "${RED}❌ BLOCKED: Force-push detected${NC}"
+      echo "   Force-pushing rewrites history and can cause serious problems."
+      echo "   If you're sure, ask Git to authorize --no-verify explicitly."
+      exit 1
+    fi
+  fi
+done
+
+echo "✅ pre-push checks passed"
+exit 0

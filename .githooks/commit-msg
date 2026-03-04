@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# commit-msg hook — validates commit message format
+# Enforces conventional commits: type(scope): description
+
+RED='\033[0;31m'
+NC='\033[0m'
+
+COMMIT_MSG_FILE="$1"
+COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
+
+# Skip merge commits
+if echo "$COMMIT_MSG" | grep -qE "^Merge "; then
+  exit 0
+fi
+
+# Allowed types
+TYPES="feat|fix|chore|refactor|docs|style|test|ci|perf|build"
+
+# Pattern: type(optional-scope): description (at least 10 chars after the colon)
+PATTERN="^(${TYPES})(\(.+\))?: .{10,}"
+
+if ! echo "$COMMIT_MSG" | grep -qE "$PATTERN"; then
+  echo -e "${RED}❌ BLOCKED: Commit message doesn't follow conventional format${NC}"
+  echo ""
+  echo "   Required format:  type: description (min 10 chars)"
+  echo "   Example:          feat: add user authentication endpoint"
+  echo "   Example:          fix: correct date filter in OTP query"
+  echo ""
+  echo "   Allowed types: feat, fix, chore, refactor, docs, style, test, ci, perf, build"
+  echo ""
+  echo "   Your message: \"$COMMIT_MSG\""
+  exit 1
+fi
+
+# Block vague/short one-word messages even if they technically pass
+VAGUE_PATTERNS=("^(feat|fix|chore|refactor|docs|style|test|ci|perf|build): (update|fix|change|misc|stuff|wip|temp|test|patch|tweak|cleanup)$")
+for pattern in "${VAGUE_PATTERNS[@]}"; do
+  if echo "$COMMIT_MSG" | grep -qiE "$pattern"; then
+    echo -e "${RED}❌ BLOCKED: Commit message is too vague${NC}"
+    echo "   Be specific about WHAT changed and WHY."
+    echo "   Your message: \"$COMMIT_MSG\""
+    exit 1
+  fi
+done
+
+exit 0
